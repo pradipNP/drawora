@@ -233,6 +233,8 @@ Select an object to move, resize, or rotate it. Click empty canvas and drag to s
 - **PDF**: Multi-page or single-page PDF generation matching page dimensions and orientation.
 - **Project (.drawora / .json)**: Fully editable project format exporting all pages, layers, positions, and styles, with project re-import support.
 
+Drawora sends files to the browser one at a time, in the order requested. For multi-page image exports, your browser may ask for permission to download multiple files.
+
 **Performance, Accessibility & Security**:
 - **Viewport Culling**: Renders only objects within the visible screen area (+ padding), keeping canvas rendering fast even on boards with thousands of elements.
 - **Memory Optimization**: Automated image asset garbage collection during edits and undo history management.

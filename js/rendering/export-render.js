@@ -816,8 +816,12 @@
     generateExportPreview();
   }
 
+  let exportRequest = 0;
+
   function openExportDialog(defaultType = "png") {
     if (!D.exportDialog) return;
+    exportRequest++;
+    if (D.exportDownloadBtn) D.exportDownloadBtn.disabled = false;
     D.exportDialog.hidden = false;
     if (defaultType && D.exportFormatSelect) {
       D.exportFormatSelect.value = defaultType;
@@ -837,12 +841,16 @@
   }
 
   function closeExportDialog() {
+    exportRequest++;
+    if (D.exportDownloadBtn) D.exportDownloadBtn.disabled = false;
     if (D.exportDialog) D.exportDialog.hidden = true;
     D.releaseModalFocus();
   }
 
   async function executeExportDownload() {
     if (!D.exportFormatSelect) return;
+    const request = ++exportRequest;
+    const downloads = [];
     const format = D.exportFormatSelect.value;
     const scope = D.exportScopeSelect.value;
     const scale = Number(D.exportScaleSelect.value) || 2;
@@ -868,18 +876,14 @@
         const jsonStr = JSON.stringify(projectData, null, 2);
         const blob = new Blob([jsonStr], { type: "application/json" });
         const ext = format === "project" ? "drawora" : "json";
-        D.downloadFile(blob, `${baseName}.${ext}`);
-        closeExportDialog();
-        return;
-      }
-
-      if (format === "svg") {
+        downloads.push(D.downloadFile(blob, `${baseName}.${ext}`));
+      } else if (format === "svg") {
         if (scope === "all" && D.state.pages.length > 1) {
           for (let i = 0; i < D.state.pages.length; i++) {
             const page = D.state.pages[i];
             const svgStr = generateSvgForPage(page, { transparent, scope: "current" });
             const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-            D.downloadFile(blob, `${baseName}_Page_${i + 1}_${page.name.replace(/\s+/g, "_")}.svg`);
+            downloads.push(D.downloadFile(blob, `${baseName}_Page_${i + 1}_${page.name.replace(/\s+/g, "_")}.svg`));
           }
         } else {
           const page = typeof D.currentPage === "function" ? D.currentPage() : null;
@@ -894,13 +898,9 @@
           }
           const svgStr = generateSvgForPage(page, { transparent, scope, bounds, objects });
           const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
-          D.downloadFile(blob, `${baseName}.svg`);
+          downloads.push(D.downloadFile(blob, `${baseName}.svg`));
         }
-        closeExportDialog();
-        return;
-      }
-
-      if (format === "pdf") {
+      } else if (format === "pdf") {
         const pdfPages = [];
         if (scope === "all" && D.state.pages.length > 1) {
           for (const page of D.state.pages) {
@@ -950,13 +950,8 @@
           });
         }
         const pdfBlob = buildMinimalPdf(pdfPages);
-        D.downloadFile(pdfBlob, `${baseName}.pdf`);
-        D.announceA11y("Export downloaded successfully");
-        closeExportDialog();
-        return;
-      }
-
-      if (format === "png" || format === "jpg") {
+        downloads.push(D.downloadFile(pdfBlob, `${baseName}.pdf`));
+      } else if (format === "png" || format === "jpg") {
         const mime = format === "png" ? "image/png" : "image/jpeg";
         const ext = format === "png" ? "png" : "jpg";
 
@@ -969,7 +964,7 @@
               scope: "current",
             });
             const dataUrl = pCanvas.toDataURL(mime, quality);
-            D.downloadFile(dataUrl, `${baseName}_Page_${i + 1}_${page.name.replace(/\s+/g, "_")}.${ext}`);
+            downloads.push(D.downloadFile(dataUrl, `${baseName}_Page_${i + 1}_${page.name.replace(/\s+/g, "_")}.${ext}`));
           }
         } else {
           const page = typeof D.currentPage === "function" ? D.currentPage() : null;
@@ -990,17 +985,22 @@
             objects,
           });
           const dataUrl = pCanvas.toDataURL(mime, quality);
-          D.downloadFile(dataUrl, `${baseName}.${ext}`);
+          downloads.push(D.downloadFile(dataUrl, `${baseName}.${ext}`));
         }
-        D.announceA11y("Export downloaded successfully");
-        closeExportDialog();
       }
+
+      // Capture every page before waiting so a later edit cannot change this export.
+      await Promise.all(downloads);
+      if (request !== exportRequest) return;
+      D.announceA11y("Export sent to the browser");
+      closeExportDialog();
     } catch (err) {
       console.error("Drawora: Export failed", err);
+      if (request !== exportRequest) return;
       if (D.exportInfo) D.exportInfo.textContent = "Export failed. Please try again.";
       D.announceA11y("Export failed. Please try again.");
     } finally {
-      if (D.exportDownloadBtn) D.exportDownloadBtn.disabled = false;
+      if (request === exportRequest && D.exportDownloadBtn) D.exportDownloadBtn.disabled = false;
     }
   }
 
