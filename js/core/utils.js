@@ -375,20 +375,27 @@
     return /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
   }
 
+  let downloadQueue = Promise.resolve();
+
   function downloadFile(blobOrUrl, filename) {
-    const a = document.createElement("a");
-    if (typeof blobOrUrl === "string") {
-      a.href = blobOrUrl;
-    } else {
-      a.href = URL.createObjectURL(blobOrUrl);
-    }
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => {
-      document.body.removeChild(a);
-      if (typeof blobOrUrl !== "string") URL.revokeObjectURL(a.href);
-    }, 200);
+    const job = downloadQueue.then(async () => {
+      const a = document.createElement("a");
+      const objectUrl = typeof blobOrUrl === "string" ? null : URL.createObjectURL(blobOrUrl);
+      try {
+        a.href = objectUrl || blobOrUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        // Keep the link alive for the browser handoff, not the entire disk write.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      } finally {
+        a.remove();
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    });
+    // Report errors to the caller without stopping later downloads.
+    downloadQueue = job.catch(() => {});
+    return job;
   }
 
   const exports = {
